@@ -7,63 +7,54 @@ app = Flask(__name__)
 
 SESSION_LOG_FILE = os.path.join(os.path.dirname(__file__), "session_log.json")
 
-# Exact class mapping aligned with Teachable Machine Pose Model (J9wZZlNCV)
-EXERCISE_GUIDANCE = {
-    "idle": {
-        "exercise": "Idle",
-        "status": "neutral",
-        "badge": "STANDBY",
-        "headline": "Ready when you are",
-        "tip": "Step back so your full body is visible in the frame, then begin Squats, Lunges, or Chair Dips.",
-        "cue": "Maintain neutral posture before starting your first rep."
+# Swap this URL anytime after retraining your Teachable Machine Pose model
+MODEL_URL = "https://teachablemachine.withgoogle.com/models/J9wZZlNCV/"
+
+EXERCISES_CONFIG = {
+    "Squats": {
+        "id": "Squats",
+        "title": "Squats",
+        "target_muscles": "Quadriceps · Glutes · Core",
+        "good_class": "Squat good posture",
+        "bad_class": "Squat bad posture",
+        "idle_class": "idle",
+        "setup_cue": "Stand with feet shoulder-width apart, toes slightly out, and chest upright.",
+        "good_headline": "Aligned Squat Posture",
+        "good_tip": "Solid form! Keep your chest proud, spine neutral, and knees tracking cleanly over your toes.",
+        "good_cue": "Drive upward through your mid-foot and heels.",
+        "bad_headline": "Squat Alignment Fault",
+        "bad_tip": "Avoid rounding your lower back or letting your knees cave inward as you descend.",
+        "bad_cue": "Chest up, brace your core, and push your knees outward."
     },
-    "Lunge good posture": {
-        "exercise": "Lunges",
-        "status": "good",
-        "badge": "GOOD FORM",
-        "headline": "Aligned Lunge Posture",
-        "tip": "Great alignment! Keep your torso upright, front knee stacked over your ankle, and core braced.",
-        "cue": "Control your descent and push evenly through your front heel."
+    "Lunges": {
+        "id": "Lunges",
+        "title": "Lunges",
+        "target_muscles": "Quadriceps · Hamstrings · Balance",
+        "good_class": "Lunge good posture",
+        "bad_class": "Lunge bad posture",
+        "idle_class": "idle",
+        "setup_cue": "Step one foot forward with torso tall and hips squared.",
+        "good_headline": "Aligned Lunge Posture",
+        "good_tip": "Great alignment! Your torso is upright and your front knee is stacked directly above your ankle.",
+        "good_cue": "Drop your back knee smoothly and push off your front heel.",
+        "bad_headline": "Lunge Alignment Fault",
+        "bad_tip": "Stop leaning your torso forward or letting your front knee collapse past your toes.",
+        "bad_cue": "Lift your torso upright and widen your stance slightly."
     },
-    "Lunge bad posture": {
-        "exercise": "Lunges",
-        "status": "bad",
-        "badge": "FIX THIS",
-        "headline": "Lunge Alignment Fault Detected",
-        "tip": "Stop leaning your torso forward or letting your front knee collapse inward past your toes.",
-        "cue": "Lift your chest, widen your stance slightly, and drop straight down."
-    },
-    "Squat good posture": {
-        "exercise": "Squats",
-        "status": "good",
-        "badge": "GOOD FORM",
-        "headline": "Aligned Squat Posture",
-        "tip": "Solid form! Your chest is proud, spine is neutral, and knees are tracking cleanly over your toes.",
-        "cue": "Drive upward through mid-foot and heels while keeping your back flat."
-    },
-    "Squat bad posture": {
-        "exercise": "Squats",
-        "status": "bad",
-        "badge": "FIX THIS",
-        "headline": "Squat Alignment Fault Detected",
-        "tip": "Avoid rounding your lower back or caving your knees inward as you descend.",
-        "cue": "Brace your core, push your hips back first, and keep heels planted."
-    },
-    "Chair Dips good posture": {
-        "exercise": "Chair Dips",
-        "status": "good",
-        "badge": "GOOD FORM",
-        "headline": "Aligned Chair Dip Posture",
-        "tip": "Strong shoulder position! Keep elbows tucked close behind you and shoulders pressed down away from ears.",
-        "cue": "Lower until elbows reach ~90 degrees, then press smoothly back up."
-    },
-    "Chair Dips bad posture": {
-        "exercise": "Chair Dips",
-        "status": "bad",
-        "badge": "FIX THIS",
-        "headline": "Chair Dip Alignment Fault Detected",
-        "tip": "Do not shrug your shoulders upward or flare your elbows wide, which strains the shoulder joint.",
-        "cue": "Keep hips close to the chair edge and roll your shoulders back and down."
+    "Chair Dips": {
+        "id": "Chair Dips",
+        "title": "Chair Dips",
+        "target_muscles": "Triceps · Anterior Deltoids · Core",
+        "good_class": "Chair Dips good posture",
+        "bad_class": "Chair Dips bad posture",
+        "idle_class": "idle",
+        "setup_cue": "Grip the chair edge firmly with hips close to the seat and shoulders pressed down.",
+        "good_headline": "Aligned Chair Dip Posture",
+        "good_tip": "Strong shoulder position! Keep elbows tucked straight back and shoulders away from your ears.",
+        "good_cue": "Lower to a 90-degree elbow bend, then press smoothly up.",
+        "bad_headline": "Chair Dip Alignment Fault",
+        "bad_tip": "Do not shrug your shoulders upward or flare your elbows wide, which strains the shoulder joint.",
+        "bad_cue": "Roll shoulders back and down, and keep hips close to the chair."
     }
 }
 
@@ -81,22 +72,21 @@ def load_sessions():
 def save_session(entry):
     sessions = load_sessions()
     sessions.insert(0, entry)
-    # Keep only the 20 most recent sessions
-    sessions = sessions[:20]
+    sessions = sessions[:30]
     with open(SESSION_LOG_FILE, "w", encoding="utf-8") as f:
         json.dump(sessions, f, indent=2)
 
 
 @app.route("/")
 def index():
-    return render_template("index.html", guidance=EXERCISE_GUIDANCE)
+    return render_template("index.html", exercises=EXERCISES_CONFIG)
 
 
-@app.route("/api/guidance", methods=["GET"])
-def get_guidance():
+@app.route("/api/config", methods=["GET"])
+def get_config():
     return jsonify({
-        "model_url": "https://teachablemachine.withgoogle.com/models/J9wZZlNCV/",
-        "guidance": EXERCISE_GUIDANCE
+        "model_url": MODEL_URL,
+        "exercises": EXERCISES_CONFIG
     })
 
 
@@ -105,10 +95,11 @@ def log_session():
     data = request.get_json(silent=True) or {}
     entry = {
         "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
-        "good_seconds": round(float(data.get("good_seconds", 0)), 1),
-        "bad_seconds": round(float(data.get("bad_seconds", 0)), 1),
-        "safe_stops": int(data.get("safe_stops", 0)),
-        "primary_exercise": str(data.get("primary_exercise", "Mixed"))
+        "breakdown": data.get("breakdown", {}),
+        "total_reps": int(data.get("total_reps", 0)),
+        "total_rest_seconds": round(float(data.get("total_rest_seconds", 0)), 1),
+        "overall_accuracy": round(float(data.get("overall_accuracy", 0)), 1),
+        "total_safe_stops": int(data.get("total_safe_stops", 0))
     }
     save_session(entry)
     return jsonify({"status": "saved", "entry": entry})
@@ -120,4 +111,5 @@ def get_sessions():
 
 
 if __name__ == "__main__":
-    app.run(host="127.0.0.1", port=5000, debug=True)
+    # 0.0.0.0 allows mobile devices on the same Wi-Fi to access the app
+    app.run(host="0.0.0.0", port=5000, debug=True)
