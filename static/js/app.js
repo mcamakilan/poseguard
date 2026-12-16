@@ -15,7 +15,7 @@ let animationFrameId = null;
 // User Profile State (persisted in localStorage)
 let userProfile = {
   name: "",
-  age: 21,
+  age: "",
   category: "Beginner"
 };
 
@@ -73,6 +73,7 @@ const userCategoryInput = document.getElementById("user-category-input");
 const profileSavedBadge = document.getElementById("profile-saved-badge");
 const profileRecHeadline = document.getElementById("profile-rec-headline");
 const profileRecDetail = document.getElementById("profile-rec-detail");
+const profileErrorMsg = document.getElementById("profile-error-msg");
 
 // DOM References — Workout Controls & Targets
 const workoutExerciseTitle = document.getElementById("workout-exercise-title");
@@ -226,8 +227,32 @@ voiceTestBtn.addEventListener("click", () => {
 });
 
 // =========================================================================
-// 2. AGE + CATEGORY PERSONALIZED RECOMMENDATION LOGIC
+// 2. REQUIRED PROFILE VALIDATION + PERSONALIZED RECOMMENDATION LOGIC
 // =========================================================================
+function validateUserProfile(showFeedback = true) {
+  const nameVal = userNameInput.value.trim();
+  const ageRaw = userAgeInput.value.trim();
+  const ageNum = Number(ageRaw);
+  const isAgeValid = ageRaw !== "" && !Number.isNaN(ageNum) && ageNum >= 10 && ageNum <= 90;
+  const isNameValid = nameVal.length > 0;
+
+  if (showFeedback) {
+    userNameInput.classList.toggle("border-rose-500", !isNameValid);
+    userNameInput.classList.toggle("bg-rose-50/40", !isNameValid);
+    userAgeInput.classList.toggle("border-rose-500", !isAgeValid);
+    userAgeInput.classList.toggle("bg-rose-50/40", !isAgeValid);
+    profileErrorMsg.classList.toggle("hidden", isNameValid && isAgeValid);
+
+    if (!isNameValid) {
+      userNameInput.focus();
+    } else if (!isAgeValid) {
+      userAgeInput.focus();
+    }
+  }
+
+  return isNameValid && isAgeValid;
+}
+
 function getPersonalizedPrescription() {
   const base = recommendationRules[userProfile.category] || {
     sets: 2,
@@ -273,7 +298,7 @@ function loadSavedProfile() {
     if (raw) {
       const parsed = JSON.parse(raw);
       userProfile.name = parsed.name || "";
-      userProfile.age = Number(parsed.age) || 21;
+      userProfile.age = parsed.age || "";
       userProfile.category = parsed.category || "Beginner";
     }
   } catch (e) {
@@ -288,8 +313,14 @@ function loadSavedProfile() {
 
 function handleProfileChange() {
   userProfile.name = userNameInput.value.trim();
-  userProfile.age = Math.max(10, Math.min(90, Number(userAgeInput.value) || 21));
+  userProfile.age = userAgeInput.value.trim();
   userProfile.category = userCategoryInput.value || "Beginner";
+
+  if (validateUserProfile(false)) {
+    userNameInput.classList.remove("border-rose-500", "bg-rose-50/40");
+    userAgeInput.classList.remove("border-rose-500", "bg-rose-50/40");
+    profileErrorMsg.classList.add("hidden");
+  }
 
   try {
     localStorage.setItem("poseguard_user_profile", JSON.stringify(userProfile));
@@ -302,10 +333,18 @@ function handleProfileChange() {
 
 function refreshProfileUI() {
   const rx = getPersonalizedPrescription();
+  const hasValidProfile = validateUserProfile(false);
   const displayName = userProfile.name ? userProfile.name : "Trainee";
+  const ageText = userProfile.age ? `Age ${userProfile.age}` : "Age required";
 
-  profileSavedBadge.textContent = `${displayName} · ${userProfile.category} (${userProfile.age} yrs)`;
-  profileRecHeadline.textContent = `Recommendation for ${displayName} (${userProfile.category}, Age ${userProfile.age}): ${rx.sets} Sets × ${rx.reps} Reps · ${rx.restSeconds}s Rest`;
+  profileSavedBadge.textContent = hasValidProfile
+    ? `${displayName} · ${userProfile.category} (${userProfile.age} yrs)`
+    : "Enter Name & Age to Start";
+  profileSavedBadge.className = hasValidProfile
+    ? "text-xs font-semibold text-teal-700 bg-teal-50 px-3 py-1 rounded-full border border-teal-200"
+    : "text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-1 rounded-full border border-rose-200";
+
+  profileRecHeadline.textContent = `Recommendation for ${displayName} (${userProfile.category}, ${ageText}): ${rx.sets} Sets × ${rx.reps} Reps · ${rx.restSeconds}s Rest`;
   profileRecDetail.textContent = `${rx.categoryNote} ${rx.ageGuidance}`;
 
   document.querySelectorAll(".card-rec-tag").forEach((tag) => {
@@ -346,6 +385,11 @@ function switchView(target) {
 }
 
 function selectExercise(exerciseKey) {
+  if (!validateUserProfile(true)) {
+    switchView("selection");
+    return;
+  }
+
   selectedExerciseKey = exerciseKey;
   const cfg = exercisesConfig[exerciseKey];
   const rx = getPersonalizedPrescription();
@@ -425,6 +469,10 @@ backToExercisesBtn.addEventListener("click", async () => {
 });
 
 navSummaryBtn.addEventListener("click", async () => {
+  if (!validateUserProfile(true)) {
+    switchView("selection");
+    return;
+  }
   if (isRunning) await stopCameraOnly();
   switchView("summary");
 });
@@ -450,7 +498,7 @@ document.addEventListener("click", (e) => {
 });
 
 // =========================================================================
-// 4. PAUSE / RESUME POSTURE DETECTION TOGGLE (QA Tester Request)
+// 4. PAUSE / RESUME POSTURE DETECTION TOGGLE
 // =========================================================================
 function setUserDetectionPaused(paused) {
   isUserPaused = paused;
@@ -469,7 +517,6 @@ function setUserDetectionPaused(paused) {
     cameraPausedBanner.classList.remove("hidden");
     liveDot.className = "h-2.5 w-2.5 rounded-full bg-amber-400";
 
-    // Update Result Card & HUD to calm Paused state
     resultCard.className = "bg-white border-2 border-amber-300 rounded-2xl p-5 transition-all duration-200 shadow-sm";
     resultBadge.className = "text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
     resultBadge.textContent = "PAUSED";
@@ -596,7 +643,6 @@ async function loop(timestamp) {
 
   webcam.update();
 
-  // If user paused detection, keep drawing the live camera frame without running AI classification
   if (isUserPaused) {
     ctx.drawImage(webcam.canvas, 0, 0);
   } else {

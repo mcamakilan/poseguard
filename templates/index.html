@@ -68,20 +68,24 @@
           </span>
           <h2 class="text-lg font-extrabold text-slate-900 mt-1.5">Personalize Your Workout Recommendations</h2>
         </div>
-        <span id="profile-saved-badge" class="text-xs font-semibold text-teal-700 bg-teal-50 px-3 py-1 rounded-full border border-teal-200">
-          Profile Active
+        <span id="profile-saved-badge" class="text-xs font-semibold text-rose-600 bg-rose-50 px-3 py-1 rounded-full border border-rose-200">
+          Enter Name & Age to Start
         </span>
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
-          <label for="user-name-input" class="block text-xs font-bold text-slate-700 mb-1">Full Name / Nickname</label>
-          <input id="user-name-input" type="text" placeholder="e.g., Miel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-medium text-slate-900" />
+          <label for="user-name-input" class="block text-xs font-bold text-slate-700 mb-1">
+            Full Name / Nickname <span class="text-rose-500">*</span>
+          </label>
+          <input id="user-name-input" type="text" required placeholder="e.g., Miel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-medium text-slate-900" />
         </div>
 
         <div>
-          <label for="user-age-input" class="block text-xs font-bold text-slate-700 mb-1">Age (Years)</label>
-          <input id="user-age-input" type="number" min="10" max="90" value="21" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-mono font-bold text-slate-900" />
+          <label for="user-age-input" class="block text-xs font-bold text-slate-700 mb-1">
+            Age (Years) <span class="text-rose-500">*</span>
+          </label>
+          <input id="user-age-input" type="number" required min="10" max="90" placeholder="e.g., 21" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-mono font-bold text-slate-900" />
         </div>
 
         <div>
@@ -94,11 +98,16 @@
         </div>
       </div>
 
+      <!-- Inline Validation Warning -->
+      <p id="profile-error-msg" class="hidden mt-3 text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 rounded-xl px-3.5 py-2">
+        Please enter your Name and a valid Age (10–90) before starting.
+      </p>
+
       <div class="mt-4 bg-teal-50/80 border border-teal-200 rounded-xl p-3.5 flex items-start gap-3">
         <i data-lucide="sparkles" class="w-5 h-5 text-teal-600 shrink-0 mt-0.5"></i>
         <div class="text-xs">
           <p id="profile-rec-headline" class="font-extrabold text-teal-900">
-            Recommendation for Beginner (Age 21): 2 Sets × 8 Reps · 60s Rest
+            Recommendation for Trainee (Beginner, Age required): 2 Sets × 8 Reps · 60s Rest
           </p>
           <p id="profile-rec-detail" class="text-teal-800 mt-0.5 leading-relaxed">
             Beginner focus: build neuromuscular control and joint stability with moderate volume and full rest.
@@ -250,7 +259,7 @@
           <span>Start Camera</span>
         </button>
 
-        <!-- NEW: Pause / Resume Detection Button -->
+        <!-- Pause / Resume Detection Button -->
         <button id="pause-detect-btn" type="button" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-amber-800 font-bold text-xs sm:text-sm border border-amber-300 transition cursor-pointer" title="Temporarily pause posture detection while adjusting setup">
           <i data-lucide="pause-circle" class="w-4 h-4 text-amber-600"></i>
           <span id="pause-detect-label">Pause Detection</span>
@@ -293,7 +302,7 @@
             </span>
           </div>
 
-          <!-- Paused Banner Overlay on Video Feed (Keeps video visible for framing) -->
+          <!-- Paused Banner Overlay on Video Feed -->
           <div id="camera-paused-banner" class="hidden absolute bottom-3 left-3 right-3 bg-amber-500/95 text-slate-950 px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between gap-2">
             <div class="flex items-center gap-2 text-xs font-extrabold">
               <i data-lucide="pause-circle" class="w-4 h-4 shrink-0"></i>
