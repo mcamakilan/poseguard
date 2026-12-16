@@ -28,7 +28,7 @@
         </div>
       </div>
 
-      <!-- Navigation Tabs (Live Coach tab removed as requested) + Voice Controls -->
+      <!-- Navigation Tabs + Voice Controls -->
       <div class="flex flex-wrap items-center gap-2">
         <nav class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-semibold">
           <button id="nav-select-btn" type="button" class="px-3.5 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition">
@@ -74,19 +74,16 @@
       </div>
 
       <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <!-- Name Input -->
         <div>
           <label for="user-name-input" class="block text-xs font-bold text-slate-700 mb-1">Full Name / Nickname</label>
           <input id="user-name-input" type="text" placeholder="e.g., Miel" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-medium text-slate-900" />
         </div>
 
-        <!-- Age Input -->
         <div>
           <label for="user-age-input" class="block text-xs font-bold text-slate-700 mb-1">Age (Years)</label>
           <input id="user-age-input" type="number" min="10" max="90" value="21" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-mono font-bold text-slate-900" />
         </div>
 
-        <!-- Category Select -->
         <div>
           <label for="user-category-input" class="block text-xs font-bold text-slate-700 mb-1">Fitness Category</label>
           <select id="user-category-input" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 border border-slate-200 focus:border-teal-500 focus:bg-white focus:outline-none text-sm font-bold text-teal-800 cursor-pointer">
@@ -97,7 +94,6 @@
         </div>
       </div>
 
-      <!-- Dynamic Age + Category Recommendation Banner -->
       <div class="mt-4 bg-teal-50/80 border border-teal-200 rounded-xl p-3.5 flex items-start gap-3">
         <i data-lucide="sparkles" class="w-5 h-5 text-teal-600 shrink-0 mt-0.5"></i>
         <div class="text-xs">
@@ -221,9 +217,8 @@
         </div>
       </div>
 
-      <!-- Right: User Inputs for Target Sets & Reps + Threshold + Standard Camera -->
+      <!-- Right: User Inputs for Target Sets & Reps + Threshold + Camera Controls -->
       <div class="flex flex-wrap items-center gap-2.5">
-        <!-- User Input: Target Sets & Target Reps -->
         <div class="flex items-center gap-2 bg-teal-50/70 border border-teal-200 rounded-xl px-3 py-1.5 text-xs">
           <label for="target-sets-input" class="font-bold text-teal-900">Sets:</label>
           <input id="target-sets-input" type="number" min="1" max="10" value="2" class="w-12 px-1.5 py-1 rounded-lg bg-white border border-teal-300 text-center font-mono font-bold text-slate-900" />
@@ -249,12 +244,19 @@
           </div>
         </div>
 
-        <!-- Standard Camera Start / Finish Set -->
+        <!-- Start Camera -->
         <button id="start-btn" type="button" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shadow-md shadow-teal-600/20">
           <i data-lucide="video" class="w-4 h-4"></i>
           <span>Start Camera</span>
         </button>
 
+        <!-- NEW: Pause / Resume Detection Button -->
+        <button id="pause-detect-btn" type="button" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-amber-800 font-bold text-xs sm:text-sm border border-amber-300 transition cursor-pointer" title="Temporarily pause posture detection while adjusting setup">
+          <i data-lucide="pause-circle" class="w-4 h-4 text-amber-600"></i>
+          <span id="pause-detect-label">Pause Detection</span>
+        </button>
+
+        <!-- Complete Set -->
         <button id="stop-btn" type="button" disabled class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-rose-50 disabled:opacity-40 disabled:cursor-not-allowed text-rose-600 font-bold text-xs sm:text-sm border border-rose-200 transition cursor-pointer">
           <i data-lucide="check-circle" class="w-4 h-4"></i>
           <span>Complete Set</span>
@@ -289,6 +291,14 @@
             <span id="hud-reps-pill" class="px-3.5 py-1.5 rounded-full text-xs font-extrabold bg-teal-600 text-white shadow-md">
               Set 1/2 · Rep 0/8
             </span>
+          </div>
+
+          <!-- Paused Banner Overlay on Video Feed (Keeps video visible for framing) -->
+          <div id="camera-paused-banner" class="hidden absolute bottom-3 left-3 right-3 bg-amber-500/95 text-slate-950 px-4 py-2.5 rounded-xl shadow-lg flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-extrabold">
+              <i data-lucide="pause-circle" class="w-4 h-4 shrink-0"></i>
+              <span>DETECTION PAUSED — Adjust your position safely; no alerts will trigger.</span>
+            </div>
           </div>
 
           <!-- Standby Placeholder -->

@@ -7,6 +7,7 @@ let modelURL = "https://teachablemachine.withgoogle.com/models/RNJa1JTZm/";
 
 let selectedExerciseKey = "Squats";
 let isRunning = false;
+let isUserPaused = false;
 let isSafeStopPaused = false;
 let isPostSetPaused = false;
 let animationFrameId = null;
@@ -90,6 +91,8 @@ const thresholdTipBtn = document.getElementById("threshold-tip-btn");
 const thresholdTipPopover = document.getElementById("threshold-tip-popover");
 
 const startBtn = document.getElementById("start-btn");
+const pauseDetectBtn = document.getElementById("pause-detect-btn");
+const pauseDetectLabel = document.getElementById("pause-detect-label");
 const stopBtn = document.getElementById("stop-btn");
 const resumeBtn = document.getElementById("resume-btn");
 
@@ -100,6 +103,7 @@ const placeholderCue = document.getElementById("placeholder-cue");
 
 const canvas = document.getElementById("webcam-canvas");
 const cameraPlaceholder = document.getElementById("camera-placeholder");
+const cameraPausedBanner = document.getElementById("camera-paused-banner");
 const modelLoading = document.getElementById("model-loading");
 const liveDot = document.getElementById("live-dot");
 const cameraHud = document.getElementById("camera-hud");
@@ -160,7 +164,7 @@ const sumTotalSafeStops = document.getElementById("sum-total-safestops");
 const summaryCardsContainer = document.getElementById("summary-cards-container");
 
 // =========================================================================
-// 1. VOICE COACH ENGINE (Non-Blocking Chrome/Edge SpeechSynthesis Fix)
+// 1. VOICE COACH ENGINE
 // =========================================================================
 function initSpeechVoices() {
   if (!("speechSynthesis" in window)) return;
@@ -190,7 +194,6 @@ function speakText(key, text, forceImmediate = false) {
 
   try {
     window.speechSynthesis.cancel();
-    // 60ms delay prevents Chrome from dropping utterances right after cancel()
     setTimeout(() => {
       if (!voiceEnabled) return;
       const utterance = new SpeechSynthesisUtterance(text);
@@ -242,12 +245,10 @@ function getPersonalizedPrescription() {
   const age = Number(userProfile.age) || 21;
 
   if (age < 18) {
-    // Youth pacing: cap high rep fatigue and prioritize form mastery
     reps = Math.max(6, reps - 2);
     restSeconds += 10;
     ageGuidance = `Youth pacing (Age ${age}): slightly lower reps per set to prioritize clean joint mechanics.`;
   } else if (age >= 46) {
-    // Older adult pacing: joint-friendly volume and extra recovery
     sets = Math.max(2, sets - 1);
     reps = Math.max(6, reps - 2);
     restSeconds += 15;
@@ -349,13 +350,11 @@ function selectExercise(exerciseKey) {
   const cfg = exercisesConfig[exerciseKey];
   const rx = getPersonalizedPrescription();
 
-  // Apply personalized recommendation to user inputs
   targetSets = rx.sets;
   targetRepsPerSet = rx.reps;
   targetSetsInput.value = targetSets;
   targetRepsInput.value = targetRepsPerSet;
 
-  // Reset active set counters
   completedSetsForActive = sessionStats[exerciseKey].setsCompleted;
   currentSetReps = 0;
   continuousBadSeconds = 0;
@@ -364,8 +363,11 @@ function selectExercise(exerciseKey) {
   inActiveGoodRep = false;
   predictionHistory = [];
   lastSpokenKey = "";
+  isUserPaused = false;
   isPostSetPaused = false;
   postSetModal.classList.add("hidden");
+  cameraPausedBanner.classList.add("hidden");
+  pauseDetectLabel.textContent = "Pause Detection";
 
   const displayName = userProfile.name ? userProfile.name : "Trainee";
   workoutExerciseTitle.textContent = exerciseKey;
@@ -395,7 +397,6 @@ document.querySelectorAll(".exercise-select-card").forEach((card) => {
   });
 });
 
-// Allow user to edit target sets & reps manually
 targetSetsInput.addEventListener("change", () => {
   targetSets = Math.max(1, Math.min(20, Number(targetSetsInput.value) || 1));
   targetSetsInput.value = targetSets;
@@ -433,7 +434,6 @@ quickSummaryLink.addEventListener("click", async () => {
   switchView("summary");
 });
 
-// Threshold slider & tooltip popover
 confidenceSlider.addEventListener("input", () => {
   confidenceValue.textContent = `${confidenceSlider.value}%`;
 });
@@ -450,7 +450,56 @@ document.addEventListener("click", (e) => {
 });
 
 // =========================================================================
-// 4. AUDIO ALERT & BACKEND CONFIG
+// 4. PAUSE / RESUME POSTURE DETECTION TOGGLE (QA Tester Request)
+// =========================================================================
+function setUserDetectionPaused(paused) {
+  isUserPaused = paused;
+  continuousBadSeconds = 0;
+  continuousGoodSeconds = 0;
+  continuousIdleSeconds = 0;
+  inActiveGoodRep = false;
+  predictionHistory = [];
+
+  if (paused) {
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    pauseDetectLabel.textContent = "Resume Detection";
+    pauseDetectBtn.className = "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white font-bold text-xs sm:text-sm transition cursor-pointer shadow-xs";
+    cameraPausedBanner.classList.remove("hidden");
+    liveDot.className = "h-2.5 w-2.5 rounded-full bg-amber-400";
+
+    // Update Result Card & HUD to calm Paused state
+    resultCard.className = "bg-white border-2 border-amber-300 rounded-2xl p-5 transition-all duration-200 shadow-sm";
+    resultBadge.className = "text-xs font-extrabold uppercase tracking-wider px-3 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-300";
+    resultBadge.textContent = "PAUSED";
+    resultIconBox.className = "h-12 w-12 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0";
+    resultHeadline.textContent = "Posture Detection Paused";
+    resultSubtext.textContent = "Camera stays live so you can adjust setup. Click Resume Detection when ready.";
+
+    hudStatusPill.className = "px-3.5 py-1.5 rounded-full text-xs font-extrabold uppercase tracking-wider bg-amber-400 text-slate-950 shadow-md";
+    hudStatusPill.textContent = `${selectedExerciseKey.toUpperCase()} · PAUSED`;
+
+    rawClassLabel.textContent = "Paused by user";
+    safeStopTimerText.textContent = "0.0s / 3.0s";
+    safeStopBar.style.width = "0%";
+  } else {
+    pauseDetectLabel.textContent = "Pause Detection";
+    pauseDetectBtn.className = "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-amber-800 font-bold text-xs sm:text-sm border border-amber-300 transition cursor-pointer";
+    cameraPausedBanner.classList.add("hidden");
+    liveDot.className = "h-2.5 w-2.5 rounded-full bg-teal-500 animate-pulse";
+    lastSpokenKey = "";
+    speakText("resume_detect", "Detection resumed.", true);
+  }
+}
+
+pauseDetectBtn.addEventListener("click", () => {
+  if (!isRunning) return;
+  setUserDetectionPaused(!isUserPaused);
+});
+
+// =========================================================================
+// 5. AUDIO ALERT & BACKEND CONFIG
 // =========================================================================
 function playAlertBeep() {
   try {
@@ -481,7 +530,7 @@ async function loadBackendConfig() {
 }
 
 // =========================================================================
-// 5. STANDARD CAMERA & EXERCISE-LOCKED POSE ENGINE
+// 6. STANDARD CAMERA & EXERCISE-LOCKED POSE ENGINE
 // =========================================================================
 async function initPoseGuard() {
   try {
@@ -518,12 +567,15 @@ async function initPoseGuard() {
     continuousIdleSeconds = 0;
     inActiveGoodRep = false;
     predictionHistory = [];
+    isUserPaused = false;
     isSafeStopPaused = false;
     isPostSetPaused = false;
     isRunning = true;
     lastFrameTimestamp = performance.now();
 
     liveDot.className = "h-2.5 w-2.5 rounded-full bg-teal-500 animate-pulse";
+    pauseDetectBtn.disabled = false;
+    pauseDetectLabel.textContent = "Pause Detection";
     stopBtn.disabled = false;
 
     animationFrameId = window.requestAnimationFrame(loop);
@@ -543,7 +595,13 @@ async function loop(timestamp) {
   lastFrameTimestamp = timestamp;
 
   webcam.update();
-  await predictPose(deltaSeconds);
+
+  // If user paused detection, keep drawing the live camera frame without running AI classification
+  if (isUserPaused) {
+    ctx.drawImage(webcam.canvas, 0, 0);
+  } else {
+    await predictPose(deltaSeconds);
+  }
 
   animationFrameId = window.requestAnimationFrame(loop);
 }
@@ -623,14 +681,12 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
   const cfg = exercisesConfig[selectedExerciseKey];
   const stats = sessionStats[selectedExerciseKey];
 
-  // Pause active detection while Post-Set Hydration Modal is open
   if (isPostSetPaused) {
     stats.restSeconds += deltaSeconds;
     refreshWorkoutMetricsUI();
     return;
   }
 
-  // Handle Safe-Stop Paused State
   if (isSafeStopPaused) {
     if (state === "idle" && isConfident) {
       continuousIdleSeconds += deltaSeconds;
@@ -665,7 +721,6 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
     resultHeadline.textContent = cfg.good_headline;
     resultSubtext.textContent = `Verified at ${confPct}% confidence. Return to upright stance to complete rep.`;
 
-    // Model-driven Coaching Tip updates
     tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200";
     tipModelStateTag.textContent = `Model: ${cfg.good_class}`;
     tipModelDescription.textContent = cfg.good_description;
@@ -689,7 +744,6 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
     resultHeadline.textContent = cfg.bad_headline;
     resultSubtext.textContent = `Fault sustained for ${continuousBadSeconds.toFixed(1)}s (Safe-Stop at 3.0s).`;
 
-    // Model-driven Coaching Tip updates
     tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[11px] font-bold border border-rose-200";
     tipModelStateTag.textContent = `Model: ${cfg.bad_class}`;
     tipModelDescription.textContent = cfg.bad_description;
@@ -698,7 +752,6 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
 
     speakText(`${selectedExerciseKey}_bad`, `Fix this. ${cfg.bad_cue}`);
   } else {
-    // Idle / Standing / Top Lockout state
     if (inActiveGoodRep) {
       stats.reps += 1;
       currentSetReps += 1;
@@ -735,7 +788,6 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
       ? "Neutral stance detected. Perform your next rep."
       : `Low confidence (${confPct}%) — step clearly into camera view.`;
 
-    // Model-driven Coaching Tip updates
     tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200";
     tipModelStateTag.textContent = "Model: idle";
     tipModelDescription.textContent = cfg.idle_description;
@@ -743,7 +795,6 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
     tipCue.textContent = cfg.good_cue;
   }
 
-  // Update Safe-Stop progress meter
   const clampedBad = Math.min(continuousBadSeconds, SAFESTOP_THRESHOLD_SECONDS);
   const dangerPct = Math.min((clampedBad / SAFESTOP_THRESHOLD_SECONDS) * 100, 100);
   safeStopTimerText.textContent = `${clampedBad.toFixed(1)}s / ${SAFESTOP_THRESHOLD_SECONDS.toFixed(1)}s`;
@@ -776,7 +827,7 @@ function refreshWorkoutMetricsUI() {
 }
 
 // =========================================================================
-// 6. POST-SET HYDRATION & NEXT-EXERCISE RECOMMENDATION MODAL
+// 7. POST-SET HYDRATION & NEXT-EXERCISE RECOMMENDATION MODAL
 // =========================================================================
 function completeCurrentSet() {
   isPostSetPaused = true;
@@ -800,7 +851,6 @@ function completeCurrentSet() {
   postSetSubtext.textContent = `Tailored recovery for ${userProfile.category} level (Age ${userProfile.age}).`;
   postSetHydrationText.textContent = rx.hydrationNote;
 
-  // Build Next-Exercise Recommendations tailored to Category & Age
   const nextList = cfg ? cfg.next_exercises : ["Squats", "Lunges", "Chair Dips"].filter((x) => x !== selectedExerciseKey);
   postSetNextExReason.textContent =
     userProfile.age >= 46
@@ -853,7 +903,7 @@ postSetSummaryBtn.addEventListener("click", async () => {
 });
 
 // =========================================================================
-// 7. SAFE-STOP TRIGGER & CANVAS DRAWING
+// 8. SAFE-STOP TRIGGER & CANVAS DRAWING
 // =========================================================================
 function triggerSafeStop(cfg) {
   isSafeStopPaused = true;
@@ -893,10 +943,12 @@ function drawCanvas(pose) {
 
 async function stopCameraOnly() {
   isRunning = false;
+  isUserPaused = false;
   isSafeStopPaused = false;
   isPostSetPaused = false;
   safeStopModal.classList.add("hidden");
   postSetModal.classList.add("hidden");
+  cameraPausedBanner.classList.add("hidden");
   cameraHud.classList.add("hidden");
 
   if (animationFrameId) {
@@ -910,11 +962,14 @@ async function stopCameraOnly() {
   cameraPlaceholder.classList.remove("hidden");
   liveDot.className = "h-2.5 w-2.5 rounded-full bg-slate-300";
   startBtn.disabled = false;
+  pauseDetectBtn.disabled = true;
+  pauseDetectLabel.textContent = "Pause Detection";
+  pauseDetectBtn.className = "inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-50 hover:bg-amber-100 disabled:opacity-40 disabled:cursor-not-allowed text-amber-800 font-bold text-xs sm:text-sm border border-amber-300 transition cursor-pointer";
   stopBtn.disabled = true;
 }
 
 // =========================================================================
-// 8. SUMMARY TAB RENDERING & FLASK LOGGING
+// 9. SUMMARY TAB RENDERING & FLASK LOGGING
 // =========================================================================
 function renderSummaryView() {
   const displayName = userProfile.name ? `${userProfile.name}'s` : "Workout";
