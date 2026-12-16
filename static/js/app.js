@@ -2,7 +2,7 @@ let model = null;
 let webcam = null;
 let ctx = null;
 let exercisesConfig = {};
-let modelURL = "https://teachablemachine.withgoogle.com/models/J9wZZlNCV/";
+let modelURL = "https://teachablemachine.withgoogle.com/models/RNJa1JTZm/";
 
 let selectedExerciseKey = "Squats";
 let facingMode = "user"; // "user" (front) or "environment" (rear mobile camera)
