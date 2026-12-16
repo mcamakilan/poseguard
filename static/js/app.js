@@ -2,16 +2,29 @@ let model = null;
 let webcam = null;
 let ctx = null;
 let exercisesConfig = {};
+let recommendationRules = {};
 let modelURL = "https://teachablemachine.withgoogle.com/models/RNJa1JTZm/";
 
 let selectedExerciseKey = "Squats";
-let facingMode = "user"; // "user" (front) or "environment" (rear mobile camera)
-
 let isRunning = false;
 let isSafeStopPaused = false;
+let isPostSetPaused = false;
 let animationFrameId = null;
 
-// Voice Coach state
+// User Profile State (persisted in localStorage)
+let userProfile = {
+  name: "",
+  age: 21,
+  category: "Beginner"
+};
+
+// Target & Active Set/Rep State
+let targetSets = 2;
+let targetRepsPerSet = 8;
+let completedSetsForActive = 0;
+let currentSetReps = 0;
+
+// Voice Coach State
 let voiceEnabled = true;
 let selectedVoice = null;
 let lastSpokenKey = "";
@@ -21,7 +34,7 @@ let lastSpokenTime = 0;
 const SMOOTHING_WINDOW = 5;
 let predictionHistory = [];
 
-// Timing, Rep & Safe-Stop state
+// Timing & Safe-Stop State
 let lastFrameTimestamp = null;
 let continuousBadSeconds = 0;
 let continuousGoodSeconds = 0;
@@ -34,18 +47,17 @@ const MIN_GOOD_REP_HOLD_SECONDS = 0.6;
 
 // Per-exercise session stats
 let sessionStats = {
-  "Squats": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
-  "Lunges": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
-  "Chair Dips": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 }
+  "Squats": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
+  "Lunges": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
+  "Chair Dips": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 }
 };
 
-// DOM References — Views & Navigation
+// DOM References — Navigation & Views
 const viewSelection = document.getElementById("view-selection");
 const viewWorkout = document.getElementById("view-workout");
 const viewSummary = document.getElementById("view-summary");
 
 const navSelectBtn = document.getElementById("nav-select-btn");
-const navWorkoutBtn = document.getElementById("nav-workout-btn");
 const navSummaryBtn = document.getElementById("nav-summary-btn");
 const navRepsBadge = document.getElementById("nav-reps-badge");
 const homeLogoBtn = document.getElementById("home-logo-btn");
@@ -53,7 +65,21 @@ const backToExercisesBtn = document.getElementById("back-to-exercises-btn");
 const quickSummaryLink = document.getElementById("quick-summary-link");
 const headerSubtitle = document.getElementById("header-subtitle");
 
-// DOM References — Controls & Voice
+// DOM References — User Profile Inputs
+const userNameInput = document.getElementById("user-name-input");
+const userAgeInput = document.getElementById("user-age-input");
+const userCategoryInput = document.getElementById("user-category-input");
+const profileSavedBadge = document.getElementById("profile-saved-badge");
+const profileRecHeadline = document.getElementById("profile-rec-headline");
+const profileRecDetail = document.getElementById("profile-rec-detail");
+
+// DOM References — Workout Controls & Targets
+const workoutExerciseTitle = document.getElementById("workout-exercise-title");
+const workoutUserBadge = document.getElementById("workout-user-badge");
+const workoutRecBanner = document.getElementById("workout-rec-banner");
+const targetSetsInput = document.getElementById("target-sets-input");
+const targetRepsInput = document.getElementById("target-reps-input");
+
 const voiceToggleBtn = document.getElementById("voice-toggle-btn");
 const voiceTestBtn = document.getElementById("voice-test-btn");
 const voiceLabel = document.getElementById("voice-label");
@@ -63,15 +89,12 @@ const confidenceValue = document.getElementById("confidence-value");
 const thresholdTipBtn = document.getElementById("threshold-tip-btn");
 const thresholdTipPopover = document.getElementById("threshold-tip-popover");
 
-const flipCameraBtn = document.getElementById("flip-camera-btn");
-const cameraFacingLabel = document.getElementById("camera-facing-label");
 const startBtn = document.getElementById("start-btn");
 const stopBtn = document.getElementById("stop-btn");
 const resumeBtn = document.getElementById("resume-btn");
 
-// DOM References — Workout Screens
-const workoutExerciseTitle = document.getElementById("workout-exercise-title");
-const activeExercisePill = document.getElementById("active-exercise-pill");
+// DOM References — 3 Workout Screens
+const activeSetProgressPill = document.getElementById("active-set-progress-pill");
 const placeholderTitle = document.getElementById("placeholder-title");
 const placeholderCue = document.getElementById("placeholder-cue");
 
@@ -102,16 +125,31 @@ const safeStopModal = document.getElementById("safestop-modal");
 const safeStopReason = document.getElementById("safestop-reason");
 const safeStopFixTip = document.getElementById("safestop-fix-tip");
 
+const metricSets = document.getElementById("metric-sets");
 const metricReps = document.getElementById("metric-reps");
 const metricRest = document.getElementById("metric-rest");
 const metricAccuracy = document.getElementById("metric-accuracy");
 const metricSafeStops = document.getElementById("metric-safestops");
 
-const tipExerciseTag = document.getElementById("tip-exercise-tag");
+const tipModelStateTag = document.getElementById("tip-model-state-tag");
+const tipModelDescription = document.getElementById("tip-model-description");
 const tipMain = document.getElementById("tip-main");
 const tipCue = document.getElementById("tip-cue");
 
-// DOM References — Summary Tab
+// DOM References — Post-Set Hydration & Next-Exercise Modal
+const postSetModal = document.getElementById("postset-modal");
+const postSetProgressBadge = document.getElementById("postset-progress-badge");
+const postSetHeadline = document.getElementById("postset-headline");
+const postSetSubtext = document.getElementById("postset-subtext");
+const postSetHydrationText = document.getElementById("postset-hydration-text");
+const postSetNextExReason = document.getElementById("postset-next-ex-reason");
+const postSetNextExButtons = document.getElementById("postset-next-ex-buttons");
+const postSetNextSetBtn = document.getElementById("postset-next-set-btn");
+const postSetSummaryBtn = document.getElementById("postset-summary-btn");
+
+// DOM References — Summary View
+const summaryHeading = document.getElementById("summary-heading");
+const summarySubheading = document.getElementById("summary-subheading");
 const saveSummaryBtn = document.getElementById("save-summary-btn");
 const resetSummaryBtn = document.getElementById("reset-summary-btn");
 const saveToast = document.getElementById("save-toast");
@@ -122,7 +160,7 @@ const sumTotalSafeStops = document.getElementById("sum-total-safestops");
 const summaryCardsContainer = document.getElementById("summary-cards-container");
 
 // =========================================================================
-// 1. VOICE COACH ENGINE (Browser SpeechSynthesis Unlock & Voice Loader)
+// 1. VOICE COACH ENGINE (Non-Blocking Chrome/Edge SpeechSynthesis Fix)
 // =========================================================================
 function initSpeechVoices() {
   if (!("speechSynthesis" in window)) return;
@@ -151,18 +189,18 @@ function speakText(key, text, forceImmediate = false) {
   lastSpokenTime = now;
 
   try {
-    if (window.speechSynthesis.paused) {
-      window.speechSynthesis.resume();
-    }
     window.speechSynthesis.cancel();
-
-    const utterance = new SpeechSynthesisUtterance(text);
-    if (selectedVoice) utterance.voice = selectedVoice;
-    utterance.lang = "en-US";
-    utterance.rate = 1.02;
-    utterance.pitch = 1.0;
-    utterance.volume = 1.0;
-    window.speechSynthesis.speak(utterance);
+    // 60ms delay prevents Chrome from dropping utterances right after cancel()
+    setTimeout(() => {
+      if (!voiceEnabled) return;
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (selectedVoice) utterance.voice = selectedVoice;
+      utterance.lang = "en-US";
+      utterance.rate = 1.02;
+      utterance.pitch = 1.0;
+      utterance.volume = 1.0;
+      window.speechSynthesis.speak(utterance);
+    }, 60);
   } catch (err) {
     console.warn("SpeechSynthesis error:", err);
   }
@@ -181,34 +219,127 @@ voiceToggleBtn.addEventListener("click", () => {
 voiceTestBtn.addEventListener("click", () => {
   voiceEnabled = true;
   voiceLabel.textContent = "Voice: ON";
-  speakText("voice_test", "PoseGuard voice coach is ready.", true);
+  speakText("voice_test", "PoseGuard voice coach is working.", true);
 });
 
 // =========================================================================
-// 2. NAVIGATION & EXERCISE SELECTION
+// 2. AGE + CATEGORY PERSONALIZED RECOMMENDATION LOGIC
+// =========================================================================
+function getPersonalizedPrescription() {
+  const base = recommendationRules[userProfile.category] || {
+    sets: 2,
+    reps: 8,
+    rest_seconds: 60,
+    hydration_note: "Drink 150–200 ml of water during your rest interval.",
+    category_note: "Focus on steady, controlled movement and proper alignment."
+  };
+
+  let sets = base.sets;
+  let reps = base.reps;
+  let restSeconds = base.rest_seconds;
+  let ageGuidance = "";
+
+  const age = Number(userProfile.age) || 21;
+
+  if (age < 18) {
+    // Youth pacing: cap high rep fatigue and prioritize form mastery
+    reps = Math.max(6, reps - 2);
+    restSeconds += 10;
+    ageGuidance = `Youth pacing (Age ${age}): slightly lower reps per set to prioritize clean joint mechanics.`;
+  } else if (age >= 46) {
+    // Older adult pacing: joint-friendly volume and extra recovery
+    sets = Math.max(2, sets - 1);
+    reps = Math.max(6, reps - 2);
+    restSeconds += 15;
+    ageGuidance = `Joint-friendly pacing (Age ${age}): extended ${restSeconds}s rest and controlled depth to protect knees and shoulders.`;
+  } else {
+    ageGuidance = `Prime adult pacing (Age ${age}): full ${userProfile.category} volume with ${restSeconds}s active recovery.`;
+  }
+
+  return {
+    sets,
+    reps,
+    restSeconds,
+    hydrationNote: base.hydration_note,
+    categoryNote: base.category_note,
+    ageGuidance
+  };
+}
+
+function loadSavedProfile() {
+  try {
+    const raw = localStorage.getItem("poseguard_user_profile");
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      userProfile.name = parsed.name || "";
+      userProfile.age = Number(parsed.age) || 21;
+      userProfile.category = parsed.category || "Beginner";
+    }
+  } catch (e) {
+    // Ignore storage errors
+  }
+
+  userNameInput.value = userProfile.name;
+  userAgeInput.value = userProfile.age;
+  userCategoryInput.value = userProfile.category;
+  refreshProfileUI();
+}
+
+function handleProfileChange() {
+  userProfile.name = userNameInput.value.trim();
+  userProfile.age = Math.max(10, Math.min(90, Number(userAgeInput.value) || 21));
+  userProfile.category = userCategoryInput.value || "Beginner";
+
+  try {
+    localStorage.setItem("poseguard_user_profile", JSON.stringify(userProfile));
+  } catch (e) {
+    // Ignore storage errors
+  }
+
+  refreshProfileUI();
+}
+
+function refreshProfileUI() {
+  const rx = getPersonalizedPrescription();
+  const displayName = userProfile.name ? userProfile.name : "Trainee";
+
+  profileSavedBadge.textContent = `${displayName} · ${userProfile.category} (${userProfile.age} yrs)`;
+  profileRecHeadline.textContent = `Recommendation for ${displayName} (${userProfile.category}, Age ${userProfile.age}): ${rx.sets} Sets × ${rx.reps} Reps · ${rx.restSeconds}s Rest`;
+  profileRecDetail.textContent = `${rx.categoryNote} ${rx.ageGuidance}`;
+
+  document.querySelectorAll(".card-rec-tag").forEach((tag) => {
+    tag.textContent = `Recommended: ${rx.sets} Sets × ${rx.reps} Reps`;
+  });
+}
+
+userNameInput.addEventListener("input", handleProfileChange);
+userAgeInput.addEventListener("input", handleProfileChange);
+userCategoryInput.addEventListener("change", handleProfileChange);
+
+// =========================================================================
+// 3. NAVIGATION & EXERCISE SELECTION
 // =========================================================================
 function switchView(target) {
   viewSelection.classList.add("hidden");
   viewWorkout.classList.add("hidden");
   viewSummary.classList.add("hidden");
 
-  [navSelectBtn, navWorkoutBtn, navSummaryBtn].forEach((btn) => {
-    btn.className = "px-3 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer transition";
+  [navSelectBtn, navSummaryBtn].forEach((btn) => {
+    btn.className = "px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 cursor-pointer transition";
   });
 
   if (target === "selection") {
     viewSelection.classList.remove("hidden");
-    navSelectBtn.className = "px-3 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition";
-    headerSubtitle.textContent = "Select an exercise to begin real-time form coaching";
+    navSelectBtn.className = "px-3.5 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition";
+    headerSubtitle.textContent = "Enter your profile and choose an exercise";
   } else if (target === "workout") {
     viewWorkout.classList.remove("hidden");
-    navWorkoutBtn.className = "px-3 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition";
-    headerSubtitle.textContent = `Active Module: ${selectedExerciseKey} · 3-Screen Form Coach`;
+    headerSubtitle.textContent = `Active Exercise: ${selectedExerciseKey} · ${userProfile.category} Level`;
     refreshWorkoutMetricsUI();
   } else if (target === "summary") {
     viewSummary.classList.remove("hidden");
-    navSummaryBtn.className = "px-3 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition flex items-center gap-1.5";
-    headerSubtitle.textContent = "Post-Workout Summary · Reps, Rests & Form Accuracy";
+    navSummaryBtn.className = "px-3.5 py-1.5 rounded-lg bg-white text-teal-700 shadow-xs cursor-pointer transition flex items-center gap-1.5";
+    headerSubtitle.textContent = "Post-Workout Summary · Sets, Reps, Rests & Accuracy";
     renderSummaryView();
   }
 }
@@ -216,22 +347,35 @@ function switchView(target) {
 function selectExercise(exerciseKey) {
   selectedExerciseKey = exerciseKey;
   const cfg = exercisesConfig[exerciseKey];
+  const rx = getPersonalizedPrescription();
 
-  // Reset per-cycle counters when switching exercises
+  // Apply personalized recommendation to user inputs
+  targetSets = rx.sets;
+  targetRepsPerSet = rx.reps;
+  targetSetsInput.value = targetSets;
+  targetRepsInput.value = targetRepsPerSet;
+
+  // Reset active set counters
+  completedSetsForActive = sessionStats[exerciseKey].setsCompleted;
+  currentSetReps = 0;
   continuousBadSeconds = 0;
   continuousGoodSeconds = 0;
   continuousIdleSeconds = 0;
   inActiveGoodRep = false;
   predictionHistory = [];
   lastSpokenKey = "";
+  isPostSetPaused = false;
+  postSetModal.classList.add("hidden");
 
+  const displayName = userProfile.name ? userProfile.name : "Trainee";
   workoutExerciseTitle.textContent = exerciseKey;
-  activeExercisePill.textContent = `Locked: ${exerciseKey}`;
-  tipExerciseTag.textContent = `${exerciseKey} Cue`;
+  workoutUserBadge.textContent = `${displayName} · ${userProfile.category} · Age ${userProfile.age}`;
+  workoutRecBanner.innerHTML = `Recommended for your level: <strong class="text-teal-700">${rx.sets} Sets × ${rx.reps} Reps</strong> (${rx.restSeconds}s rest between sets)`;
 
   if (cfg) {
     placeholderTitle.textContent = `Ready for ${cfg.title}`;
     placeholderCue.textContent = cfg.setup_cue;
+    tipModelDescription.textContent = cfg.idle_description;
     tipMain.textContent = cfg.setup_cue;
     tipCue.textContent = cfg.good_cue;
   }
@@ -251,12 +395,43 @@ document.querySelectorAll(".exercise-select-card").forEach((card) => {
   });
 });
 
-navSelectBtn.addEventListener("click", () => switchView("selection"));
-homeLogoBtn.addEventListener("click", () => switchView("selection"));
-backToExercisesBtn.addEventListener("click", () => switchView("selection"));
-navWorkoutBtn.addEventListener("click", () => switchView("workout"));
-navSummaryBtn.addEventListener("click", () => switchView("summary"));
-quickSummaryLink.addEventListener("click", () => switchView("summary"));
+// Allow user to edit target sets & reps manually
+targetSetsInput.addEventListener("change", () => {
+  targetSets = Math.max(1, Math.min(20, Number(targetSetsInput.value) || 1));
+  targetSetsInput.value = targetSets;
+  refreshWorkoutMetricsUI();
+});
+
+targetRepsInput.addEventListener("change", () => {
+  targetRepsPerSet = Math.max(1, Math.min(100, Number(targetRepsInput.value) || 1));
+  targetRepsInput.value = targetRepsPerSet;
+  refreshWorkoutMetricsUI();
+});
+
+navSelectBtn.addEventListener("click", async () => {
+  if (isRunning) await stopCameraOnly();
+  switchView("selection");
+});
+
+homeLogoBtn.addEventListener("click", async () => {
+  if (isRunning) await stopCameraOnly();
+  switchView("selection");
+});
+
+backToExercisesBtn.addEventListener("click", async () => {
+  if (isRunning) await stopCameraOnly();
+  switchView("selection");
+});
+
+navSummaryBtn.addEventListener("click", async () => {
+  if (isRunning) await stopCameraOnly();
+  switchView("summary");
+});
+
+quickSummaryLink.addEventListener("click", async () => {
+  if (isRunning) await stopCameraOnly();
+  switchView("summary");
+});
 
 // Threshold slider & tooltip popover
 confidenceSlider.addEventListener("input", () => {
@@ -274,25 +449,8 @@ document.addEventListener("click", (e) => {
   }
 });
 
-// Mobile Front/Back Camera Flip
-flipCameraBtn.addEventListener("click", async () => {
-  facingMode = facingMode === "user" ? "environment" : "user";
-  cameraFacingLabel.textContent = facingMode === "user" ? "Front Cam" : "Rear Cam";
-
-  if (facingMode === "user") {
-    canvas.classList.add("mirror-canvas");
-  } else {
-    canvas.classList.remove("mirror-canvas");
-  }
-
-  if (isRunning) {
-    await stopCameraOnly();
-    await initPoseGuard();
-  }
-});
-
 // =========================================================================
-// 3. AUDIO ALERT & BACKEND CONFIG
+// 4. AUDIO ALERT & BACKEND CONFIG
 // =========================================================================
 function playAlertBeep() {
   try {
@@ -318,15 +476,16 @@ async function loadBackendConfig() {
   const data = await response.json();
   modelURL = data.model_url;
   exercisesConfig = data.exercises;
+  recommendationRules = data.recommendations || {};
+  refreshProfileUI();
 }
 
 // =========================================================================
-// 4. WEBCAM & EXERCISE-LOCKED POSE ENGINE
+// 5. STANDARD CAMERA & EXERCISE-LOCKED POSE ENGINE
 // =========================================================================
 async function initPoseGuard() {
   try {
-    // Unlock SpeechSynthesis directly inside user click gesture
-    speakText("session_start", `Starting ${selectedExerciseKey} coach.`, true);
+    speakText("session_start", `Starting ${selectedExerciseKey}. Target ${targetRepsPerSet} reps.`, true);
 
     startBtn.disabled = true;
     cameraPlaceholder.classList.add("hidden");
@@ -343,7 +502,7 @@ async function initPoseGuard() {
 
     const size = 480;
     webcam = new tmPose.Webcam(size, size, false);
-    await webcam.setup({ facingMode: facingMode });
+    await webcam.setup({ facingMode: "user" });
     await webcam.play();
 
     canvas.width = size;
@@ -360,6 +519,7 @@ async function initPoseGuard() {
     inActiveGoodRep = false;
     predictionHistory = [];
     isSafeStopPaused = false;
+    isPostSetPaused = false;
     isRunning = true;
     lastFrameTimestamp = performance.now();
 
@@ -372,7 +532,7 @@ async function initPoseGuard() {
     modelLoading.classList.add("hidden");
     cameraPlaceholder.classList.remove("hidden");
     startBtn.disabled = false;
-    alert("Could not start webcam or load model. Ensure camera permissions are allowed.");
+    alert("Could not start webcam or load model. Check camera permissions and internet connection.");
   }
 }
 
@@ -388,7 +548,6 @@ async function loop(timestamp) {
   animationFrameId = window.requestAnimationFrame(loop);
 }
 
-// Filter raw 7-class output strictly to [Active Good, Active Bad, idle]
 function getFilteredSmoothedState(rawPredictions) {
   const cfg = exercisesConfig[selectedExerciseKey];
   if (!cfg) return { state: "idle", confidence: 0, probs: { good: 0, bad: 0, idle: 0 } };
@@ -396,7 +555,6 @@ function getFilteredSmoothedState(rawPredictions) {
   const allowedNames = [cfg.good_class, cfg.bad_class, cfg.idle_class];
   const filtered = rawPredictions.filter((p) => allowedNames.includes(p.className));
 
-  // Normalize probabilities across just these 3 states
   const sum = filtered.reduce((acc, item) => acc + item.probability, 0) || 1;
   const normalizedFrame = {};
   for (const item of filtered) {
@@ -465,7 +623,14 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
   const cfg = exercisesConfig[selectedExerciseKey];
   const stats = sessionStats[selectedExerciseKey];
 
-  // If Safe-Stop modal is open, allow hands-free auto-resume if user returns to Idle
+  // Pause active detection while Post-Set Hydration Modal is open
+  if (isPostSetPaused) {
+    stats.restSeconds += deltaSeconds;
+    refreshWorkoutMetricsUI();
+    return;
+  }
+
+  // Handle Safe-Stop Paused State
   if (isSafeStopPaused) {
     if (state === "idle" && isConfident) {
       continuousIdleSeconds += deltaSeconds;
@@ -499,6 +664,11 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
 
     resultHeadline.textContent = cfg.good_headline;
     resultSubtext.textContent = `Verified at ${confPct}% confidence. Return to upright stance to complete rep.`;
+
+    // Model-driven Coaching Tip updates
+    tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-teal-50 text-teal-700 text-[11px] font-bold border border-teal-200";
+    tipModelStateTag.textContent = `Model: ${cfg.good_class}`;
+    tipModelDescription.textContent = cfg.good_description;
     tipMain.textContent = cfg.good_tip;
     tipCue.textContent = cfg.good_cue;
   } else if (state === "bad") {
@@ -518,23 +688,35 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
 
     resultHeadline.textContent = cfg.bad_headline;
     resultSubtext.textContent = `Fault sustained for ${continuousBadSeconds.toFixed(1)}s (Safe-Stop at 3.0s).`;
+
+    // Model-driven Coaching Tip updates
+    tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-rose-50 text-rose-600 text-[11px] font-bold border border-rose-200";
+    tipModelStateTag.textContent = `Model: ${cfg.bad_class}`;
+    tipModelDescription.textContent = cfg.bad_description;
     tipMain.textContent = cfg.bad_tip;
     tipCue.textContent = cfg.bad_cue;
 
     speakText(`${selectedExerciseKey}_bad`, `Fix this. ${cfg.bad_cue}`);
   } else {
-    // Idle / Standing / Rest state
+    // Idle / Standing / Top Lockout state
     if (inActiveGoodRep) {
       stats.reps += 1;
+      currentSetReps += 1;
       inActiveGoodRep = false;
-      speakText(`${selectedExerciseKey}_rep_${stats.reps}`, `Rep ${stats.reps} complete.`, true);
+
+      if (currentSetReps >= targetRepsPerSet) {
+        refreshWorkoutMetricsUI();
+        completeCurrentSet();
+        return;
+      } else {
+        speakText(`${selectedExerciseKey}_rep_${stats.reps}`, `Rep ${currentSetReps} of ${targetRepsPerSet}.`, true);
+      }
     }
 
     continuousGoodSeconds = 0;
     continuousIdleSeconds += deltaSeconds;
     continuousBadSeconds = Math.max(0, continuousBadSeconds - deltaSeconds);
 
-    // Count rest seconds once standing idle for more than 1.5s
     if (continuousIdleSeconds > 1.5) {
       stats.restSeconds += deltaSeconds;
     }
@@ -552,6 +734,11 @@ function updateWorkoutState(state, isConfident, confPct, deltaSeconds) {
     resultSubtext.textContent = isConfident
       ? "Neutral stance detected. Perform your next rep."
       : `Low confidence (${confPct}%) — step clearly into camera view.`;
+
+    // Model-driven Coaching Tip updates
+    tipModelStateTag.className = "px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold border border-slate-200";
+    tipModelStateTag.textContent = "Model: idle";
+    tipModelDescription.textContent = cfg.idle_description;
     tipMain.textContent = cfg.setup_cue;
     tipCue.textContent = cfg.good_cue;
   }
@@ -573,17 +760,101 @@ function refreshWorkoutMetricsUI() {
   const stats = sessionStats[selectedExerciseKey];
   const activeTotal = stats.goodSeconds + stats.badSeconds;
   const accuracy = activeTotal > 0 ? Math.round((stats.goodSeconds / activeTotal) * 100) : 100;
+  const currentSetNum = Math.min(completedSetsForActive + 1, targetSets);
 
-  metricReps.textContent = `${stats.reps}`;
+  metricSets.textContent = `${completedSetsForActive}/${targetSets}`;
+  metricReps.textContent = `${currentSetReps}/${targetRepsPerSet}`;
   metricRest.textContent = `${Math.round(stats.restSeconds)}s`;
   metricAccuracy.textContent = `${accuracy}%`;
   metricSafeStops.textContent = `${stats.safeStops}`;
-  hudRepsPill.textContent = `Reps: ${stats.reps}`;
+
+  activeSetProgressPill.textContent = `Set ${currentSetNum} of ${targetSets} · Rep ${currentSetReps} of ${targetRepsPerSet}`;
+  hudRepsPill.textContent = `Set ${currentSetNum}/${targetSets} · Rep ${currentSetReps}/${targetRepsPerSet}`;
 
   const totalAllReps = Object.values(sessionStats).reduce((sum, s) => sum + s.reps, 0);
   navRepsBadge.textContent = `${totalAllReps}`;
 }
 
+// =========================================================================
+// 6. POST-SET HYDRATION & NEXT-EXERCISE RECOMMENDATION MODAL
+// =========================================================================
+function completeCurrentSet() {
+  isPostSetPaused = true;
+  completedSetsForActive += 1;
+  sessionStats[selectedExerciseKey].setsCompleted = completedSetsForActive;
+  currentSetReps = 0;
+  continuousBadSeconds = 0;
+  continuousGoodSeconds = 0;
+  inActiveGoodRep = false;
+  refreshWorkoutMetricsUI();
+
+  const cfg = exercisesConfig[selectedExerciseKey];
+  const rx = getPersonalizedPrescription();
+  const displayName = userProfile.name ? userProfile.name : "Great job";
+  const allTargetSetsDone = completedSetsForActive >= targetSets;
+
+  postSetProgressBadge.textContent = `Set ${completedSetsForActive} of ${targetSets} Completed`;
+  postSetHeadline.textContent = allTargetSetsDone
+    ? `${displayName}, ${selectedExerciseKey} Target Complete!`
+    : `${displayName}, Set ${completedSetsForActive} Complete! Time to Hydrate`;
+  postSetSubtext.textContent = `Tailored recovery for ${userProfile.category} level (Age ${userProfile.age}).`;
+  postSetHydrationText.textContent = rx.hydrationNote;
+
+  // Build Next-Exercise Recommendations tailored to Category & Age
+  const nextList = cfg ? cfg.next_exercises : ["Squats", "Lunges", "Chair Dips"].filter((x) => x !== selectedExerciseKey);
+  postSetNextExReason.textContent =
+    userProfile.age >= 46
+      ? `For Age ${userProfile.age} (${userProfile.category}), transition smoothly after resting ${rx.restSeconds}s to one of these balanced movements:`
+      : `For ${userProfile.category} (Age ${userProfile.age}), pair ${selectedExerciseKey} with one of these complementary exercises (${rx.sets} Sets × ${rx.reps} Reps):`;
+
+  postSetNextExButtons.innerHTML = nextList
+    .map(
+      (exName) => `
+      <button type="button" data-switch-next-ex="${exName}" class="py-2.5 px-3 rounded-xl bg-white hover:bg-teal-100 text-teal-800 border border-teal-300 font-bold text-xs transition cursor-pointer flex items-center justify-between">
+        <span>Switch to ${exName}</span>
+        <span>→</span>
+      </button>
+    `
+    )
+    .join("");
+
+  document.querySelectorAll("[data-switch-next-ex]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const nextEx = btn.getAttribute("data-switch-next-ex");
+      selectExercise(nextEx);
+    });
+  });
+
+  postSetNextSetBtn.textContent = allTargetSetsDone
+    ? `Do Bonus Set (${selectedExerciseKey})`
+    : `Start Set ${completedSetsForActive + 1} of ${targetSets}`;
+
+  postSetModal.classList.remove("hidden");
+  speakText(
+    "postset_hydrate",
+    `Set complete. Take a rest, drink some water, and choose your next set or recommended exercise.`,
+    true
+  );
+}
+
+postSetNextSetBtn.addEventListener("click", () => {
+  isPostSetPaused = false;
+  continuousIdleSeconds = 0;
+  lastSpokenKey = "";
+  postSetModal.classList.add("hidden");
+  speakText("next_set_start", `Starting next set of ${selectedExerciseKey}.`, true);
+});
+
+postSetSummaryBtn.addEventListener("click", async () => {
+  isPostSetPaused = false;
+  postSetModal.classList.add("hidden");
+  if (isRunning) await stopCameraOnly();
+  switchView("summary");
+});
+
+// =========================================================================
+// 7. SAFE-STOP TRIGGER & CANVAS DRAWING
+// =========================================================================
 function triggerSafeStop(cfg) {
   isSafeStopPaused = true;
   continuousIdleSeconds = 0;
@@ -623,7 +894,9 @@ function drawCanvas(pose) {
 async function stopCameraOnly() {
   isRunning = false;
   isSafeStopPaused = false;
+  isPostSetPaused = false;
   safeStopModal.classList.add("hidden");
+  postSetModal.classList.add("hidden");
   cameraHud.classList.add("hidden");
 
   if (animationFrameId) {
@@ -640,18 +913,14 @@ async function stopCameraOnly() {
   stopBtn.disabled = true;
 }
 
-async function finishSetAndOpenSummary() {
-  await stopCameraOnly();
-  if ("speechSynthesis" in window) {
-    window.speechSynthesis.cancel();
-  }
-  switchView("summary");
-}
-
 // =========================================================================
-// 5. SUMMARY TAB RENDERING & FLASK LOGGING
+// 8. SUMMARY TAB RENDERING & FLASK LOGGING
 // =========================================================================
 function renderSummaryView() {
+  const displayName = userProfile.name ? `${userProfile.name}'s` : "Workout";
+  summaryHeading.textContent = `${displayName} Posture Summary`;
+  summarySubheading.textContent = `Category: ${userProfile.category} · Age: ${userProfile.age} · Sets, Reps, Rest Duration & Form Accuracy`;
+
   let totalReps = 0;
   let totalRest = 0;
   let totalGood = 0;
@@ -687,7 +956,11 @@ function renderSummaryView() {
 
         <div class="space-y-2 text-xs">
           <div class="flex justify-between py-1.5 border-b border-slate-100">
-            <span class="text-slate-500">Completed Reps</span>
+            <span class="text-slate-500">Sets Completed</span>
+            <strong class="font-mono text-slate-900">${stats.setsCompleted}</strong>
+          </div>
+          <div class="flex justify-between py-1.5 border-b border-slate-100">
+            <span class="text-slate-500">Total Reps</span>
             <strong class="font-mono text-slate-900">${stats.reps}</strong>
           </div>
           <div class="flex justify-between py-1.5 border-b border-slate-100">
@@ -740,6 +1013,7 @@ saveSummaryBtn.addEventListener("click", async () => {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
+        user: userProfile,
         breakdown: sessionStats,
         total_reps: totalReps,
         total_rest_seconds: totalRest,
@@ -755,10 +1029,12 @@ saveSummaryBtn.addEventListener("click", async () => {
 
 resetSummaryBtn.addEventListener("click", () => {
   sessionStats = {
-    "Squats": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
-    "Lunges": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
-    "Chair Dips": { reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 }
+    "Squats": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
+    "Lunges": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 },
+    "Chair Dips": { setsCompleted: 0, reps: 0, goodSeconds: 0, badSeconds: 0, restSeconds: 0, safeStops: 0 }
   };
+  completedSetsForActive = 0;
+  currentSetReps = 0;
   saveToast.classList.add("hidden");
   refreshWorkoutMetricsUI();
   renderSummaryView();
@@ -766,8 +1042,9 @@ resetSummaryBtn.addEventListener("click", () => {
 
 // Event Listeners
 startBtn.addEventListener("click", initPoseGuard);
-stopBtn.addEventListener("click", finishSetAndOpenSummary);
+stopBtn.addEventListener("click", completeCurrentSet);
 resumeBtn.addEventListener("click", resumeFromSafeStop);
 
-// Load initial config on page load
+// Initialize Profile & Backend Config on Load
+loadSavedProfile();
 loadBackendConfig().catch((err) => console.error("Initial config load failed:", err));

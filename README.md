@@ -5,7 +5,7 @@
 **SDG Alignment:** SDG 3 (Good Health and Well-Being) · Target 3.4  
 
 ## Overview
-PoseGuard is a real-time AI exercise form coach built with **Python (Flask)** and **HTML/Tailwind CSS/JavaScript**, powered by a custom **Google Teachable Machine Pose Model** (`https://teachablemachine.withgoogle.com/models/J9wZZlNCV/`). It evaluates posture across **Squats**, **Lunges**, **Chair Dips**, and **Idle** states (7 total classes), provides live corrective cues and voice feedback, and triggers a **Safe-Stop / Rep-Pause** alert if improper alignment persists for 3.0 seconds.
+PoseGuard is a real-time AI exercise form coach built with **Python (Flask)** and **HTML/Tailwind CSS/JavaScript**, powered by a custom **Google Teachable Machine Pose Model** (`https://teachablemachine.withgoogle.com/models/RNJa1JTZm/`). It evaluates posture across **Squats**, **Lunges**, **Chair Dips**, and **Idle** states (7 total classes), provides live corrective cues and voice feedback, and triggers a **Safe-Stop / Rep-Pause** alert if improper alignment persists for 3.0 seconds.
 
 ## Project Structure
 ```text
