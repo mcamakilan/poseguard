@@ -1,0 +1,30 @@
+/* White (60%) & Turquoise (30%) Light Theme */
+.bg-turquoise-grid {
+  background-color: #f8fffe;
+  background-image:
+    radial-gradient(circle at top right, rgba(20, 184, 166, 0.12), transparent 45%),
+    radial-gradient(circle at bottom left, rgba(13, 148, 136, 0.08), transparent 45%),
+    radial-gradient(rgba(13, 148, 136, 0.1) 1px, transparent 1px);
+  background-size: 100% 100%, 100% 100%, 24px 24px;
+}
+
+/* Standard natural mirror for front-facing webcam */
+.mirror-canvas {
+  transform: scaleX(-1);
+}
+
+/* Smooth glowing feedback states */
+.glow-good {
+  box-shadow: 0 10px 28px -6px rgba(13, 148, 136, 0.25);
+}
+
+.glow-danger {
+  box-shadow: 0 10px 30px -6px rgba(244, 63, 94, 0.32);
+}
+
+/* Custom Range Slider Styling */
+input[type="range"] {
+  height: 6px;
+  border-radius: 999px;
+  background: #ccfbf1;
+}

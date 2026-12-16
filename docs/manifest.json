@@ -1,0 +1,19 @@
+{
+  "name": "PoseGuard · AI Exercise Posture Detector",
+  "short_name": "PoseGuard",
+  "description": "Real-time AI exercise posture coach with safe-stop alerts and personalized workout recommendations.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f0fdfa",
+  "theme_color": "#0d9488",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
